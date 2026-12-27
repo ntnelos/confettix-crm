@@ -3,6 +3,10 @@ import https from 'https'
 
 export const dynamic = 'force-dynamic'
 
+// The new Confettix site. It answers in the shape WooCommerce did, with the same product ids.
+// This address keeps working also after confettix.co.il moves to the new site.
+const PRODUCTS_URL = process.env.PRODUCTS_SEARCH_URL || 'https://confettix-web.vercel.app/crm-products.json'
+
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get('q')
 
@@ -10,27 +14,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Search query is required' }, { status: 400 })
   }
 
-  const wcUrl = process.env.NEXT_PUBLIC_WC_STORE_URL
-  const consumerKey = process.env.CONSUMER_KEY
-  const consumerSecret = process.env.CONSUMER_SECRET
-
-  if (!wcUrl || !consumerKey || !consumerSecret) {
-    console.error('Missing WooCommerce credentials in environment variables')
-    return NextResponse.json({ error: 'Server configuration error (missing WC credentials)' }, { status: 500 })
-  }
-
   try {
-    // Strip trailing slash from store URL to prevent double-slash
-    const baseUrl = wcUrl.replace(/\/$/, '')
-    
-    // Construct the WooCommerce API URL
-    const url = new URL(`${baseUrl}/wp-json/wc/v3/products`)
+    const url = new URL(PRODUCTS_URL)
     url.searchParams.append('search', q)
-    url.searchParams.append('status', 'publish')
     url.searchParams.append('per_page', '10')
-    // Use query string auth - more compatible than Basic Auth on many WP hosts
-    url.searchParams.append('consumer_key', consumerKey)
-    url.searchParams.append('consumer_secret', consumerSecret)
 
     const fetchWooCommerce = (): Promise<any> => {
       return new Promise((resolve, reject) => {
@@ -81,9 +68,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ products })
 
   } catch (error: any) {
-    console.error('Failed to search WooCommerce products:', error)
+    console.error('Failed to search products:', error)
     const status = error.status || 500
     const detail = error.body || error.message || 'Failed to search products'
-    return NextResponse.json({ error: `WooCommerce API responded with status ${status}`, detail }, { status })
+    return NextResponse.json({ error: `Product search responded with status ${status}`, detail }, { status })
   }
 }
