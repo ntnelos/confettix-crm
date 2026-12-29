@@ -73,7 +73,7 @@ export function registerOrderTools(server: McpServer, supabase: SupabaseClient, 
       'Turns a draft quote into an order waiting for the customer\'s signature, like the הפק הזמנה button in the CRM. ' +
       'The original quote stays a draft, an approved copy of it is attached to the order, and the deal moves to follow-up. ' +
       'Returns order_url, the order page as it opens from the CRM, where the customer signs and the PDF can be exported, and pdf_url, which opens the PDF file directly. ' +
-      'Always give the user both as links. Nothing is sent to the customer: the user passes the link on. ' +
+      'Always give the user both as links. Nothing is sent to the customer; to pass it on by WhatsApp, continue with prepare_whatsapp and the returned quote_id. ' +
       'Show the user the customer, items and total and get their approval before calling.',
     inputSchema: {
       quote_id: z.string().uuid().describe('The specific quote to order from: a draft, from create_quote or search_quotes. If the deal has several quotes, ask the user which one'),

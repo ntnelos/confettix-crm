@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { registerOrderTools } from '@/lib/mcp/orderTools'
+import { registerWhatsappTools } from '@/lib/mcp/whatsappTools'
 import { registerQuoteTools } from '@/lib/mcp/quoteTools'
 import { fail, json, READ_ONLY } from '@/lib/mcp/result'
 
@@ -98,6 +99,7 @@ export function registerCrmTools(server: McpServer, baseUrl: string) {
   const supabase = getServiceClient()
   registerQuoteTools(server, supabase, baseUrl)
   registerOrderTools(server, supabase, baseUrl)
+  registerWhatsappTools(server, supabase)
 
   server.registerTool('search_customers', {
     title: 'Search customers',

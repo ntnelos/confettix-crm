@@ -6,7 +6,7 @@ import { fail, json, pdfUrl, READ_ONLY } from '@/lib/mcp/result'
 
 /**
  * Quote tools exposed over MCP. create_quote adds a draft quote (and, when asked, the deal it belongs to).
- * Nothing here edits or deletes existing records, sends anything to the customer, or opens an order.
+ * Nothing in this file edits or deletes existing records, sends anything to the customer, or opens an order.
  */
 
 /** Same rate and formula as recalculateQuote in QuotesManager.tsx. */
