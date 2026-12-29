@@ -4,7 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { registerCrmTools } from '@/lib/mcp/crmTools'
 
 /**
- * Read-only MCP endpoint for Claude / Claude Duet.
+ * MCP endpoint for Claude / Claude Duet: reads the CRM and can create draft quotes.
  * Connector URL: https://<crm-domain>/api/mcp/<MCP_ACCESS_KEY>
  * The key in the path is the only protection, so keep the URL private.
  */
@@ -27,16 +27,18 @@ async function handle(request: Request, ctx: { params: Promise<{ key: string }> 
 
   // Stateless: a fresh server per request, which suits serverless functions.
   const server = new McpServer(
-    { name: 'confettix-crm', version: '1.0.0' },
+    { name: 'confettix-crm', version: '1.1.0' },
     {
       instructions:
-        'Read-only access to the Confettix CRM (corporate gifts business, data mostly in Hebrew). ' +
+        'Access to the Confettix CRM (corporate gifts business, data mostly in Hebrew). Everything is read-only except create_quote. ' +
         'Start with search_customers to resolve a customer, search_orders / get_order for orders, ' +
         'sales_summary for totals, list_invoices for invoices, search_inventory for stock. ' +
+        'To make a quote (הצעת מחיר): search_customers, find the open deal with get_customer, search_products for catalog items, ' +
+        'confirm the details with the user, then create_quote. ' +
         'Amounts are in ILS (₪).',
     }
   )
-  registerCrmTools(server)
+  registerCrmTools(server, new URL(request.url).origin)
 
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

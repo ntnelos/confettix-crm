@@ -1,10 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { registerQuoteTools } from '@/lib/mcp/quoteTools'
+import { fail, json, READ_ONLY } from '@/lib/mcp/result'
 
 /**
- * Read-only CRM tools exposed over MCP (used by Claude / Claude Duet as a connector).
- * Every tool only SELECTs. Nothing here inserts, updates or deletes.
+ * CRM tools exposed over MCP (used by Claude / Claude Duet as a connector).
+ * Every tool in this file only SELECTs. The one tool that writes, create_quote, is in quoteTools.ts.
  */
 
 const getServiceClient = () =>
@@ -13,8 +15,6 @@ const getServiceClient = () =>
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } }
   )
-
-const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const
 
 const ORDER_STATUSES = 'Known order statuses: pending_signature (ממתין לחתימה), signed (נחתם), pending (ממתין לתשלום), paid (שולם), cancelled (בוטל).'
 const OPPORTUNITY_STATUSES = 'Known opportunity statuses: new (חדש), followup (במעקב), won (זכייה), pending_payment (ממתין לתשלום), paid (סגור/שולם), lost (בוטל / סגור).'
@@ -30,14 +30,6 @@ const clean = (s: string) => s.replace(/[,()*%\\]/g, ' ').trim()
 const digitsOnly = (s: string) => s.replace(/\D/g, '')
 /** Inclusive end of day for a YYYY-MM-DD date. */
 const endOfDay = (d: string) => `${d}T23:59:59.999Z`
-
-const json = (data: unknown) => ({
-  content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
-})
-const fail = (message: string) => ({
-  content: [{ type: 'text' as const, text: message }],
-  isError: true,
-})
 
 /** Fetches every row of a query, 1000 at a time (Supabase caps a single response). */
 async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
@@ -101,8 +93,9 @@ const ORDER_SELECT = `id, order_number, status, total_amount, created_at, signed
     organization:organizations(id, name), contact:contacts(id, name, mobile, email)),
   quote:quotes(id, quote_number, subtotal, shipping_cost, vat_rate, total_with_vat)`
 
-export function registerCrmTools(server: McpServer) {
+export function registerCrmTools(server: McpServer, baseUrl: string) {
   const supabase = getServiceClient()
+  registerQuoteTools(server, supabase, baseUrl)
 
   server.registerTool('search_customers', {
     title: 'Search customers',
