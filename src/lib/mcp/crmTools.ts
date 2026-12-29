@@ -1,12 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { registerOrderTools } from '@/lib/mcp/orderTools'
 import { registerQuoteTools } from '@/lib/mcp/quoteTools'
 import { fail, json, READ_ONLY } from '@/lib/mcp/result'
 
 /**
  * CRM tools exposed over MCP (used by Claude / Claude Duet as a connector).
- * Every tool in this file only SELECTs. The one tool that writes, create_quote, is in quoteTools.ts.
+ * Every tool in this file only SELECTs. The tools that write are in quoteTools.ts (create_quote) and orderTools.ts (create_order).
  */
 
 const getServiceClient = () =>
@@ -96,6 +97,7 @@ const ORDER_SELECT = `id, order_number, status, total_amount, created_at, signed
 export function registerCrmTools(server: McpServer, baseUrl: string) {
   const supabase = getServiceClient()
   registerQuoteTools(server, supabase, baseUrl)
+  registerOrderTools(server, supabase, baseUrl)
 
   server.registerTool('search_customers', {
     title: 'Search customers',

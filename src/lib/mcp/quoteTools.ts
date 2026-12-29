@@ -1,13 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { searchProducts } from '@/lib/products'
-import { fail, json, READ_ONLY } from '@/lib/mcp/result'
+import { CATALOG_MAX, searchProducts } from '@/lib/products'
+import { fail, json, pdfUrl, READ_ONLY } from '@/lib/mcp/result'
 
 /**
- * Quote tools exposed over MCP. create_quote is the only tool that writes: it adds a draft quote
- * (and, when asked, the deal it belongs to). Nothing here edits or deletes existing records,
- * sends anything to the customer, or opens an order.
+ * Quote tools exposed over MCP. create_quote adds a draft quote (and, when asked, the deal it belongs to).
+ * Nothing here edits or deletes existing records, sends anything to the customer, or opens an order.
  */
 
 /** Same rate and formula as recalculateQuote in QuotesManager.tsx. */
@@ -39,18 +38,53 @@ const itemSchema = z.object({
 export function registerQuoteTools(server: McpServer, supabase: SupabaseClient, baseUrl: string) {
   server.registerTool('search_products', {
     title: 'Search product catalog',
-    description: 'Find products in the Confettix shop catalog, with price, link and image, to use as items in create_quote. For stock levels use search_inventory.',
+    description:
+      'Search the products of the Confettix website (confettix.co.il) by words in the name, category, excerpt or description, with an optional price range. ' +
+      'Returns price in ILS, contents, link and image, ready to use as items in create_quote. ' +
+      'Every word must match, so use short Hebrew queries, and search several times with different words (occasion, contents, type of package), e.g. טו בשבט, then פירות יבשים, then אגוזים. ' +
+      'For a budget, pass min_price and max_price; when a discount was agreed, search on the price before the discount. ' +
+      'Read the description to check that the contents fit the request. price is null when the website shows no price: ask the user for it. ' +
+      'For stock levels use search_inventory.',
     inputSchema: {
-      query: z.string().min(2).describe('Product name, usually in Hebrew'),
-      limit: z.number().int().min(1).max(30).optional(),
+      query: z.string().trim().min(2).max(100).describe('One to three words, usually in Hebrew'),
+      min_price: z.number().min(0).optional().describe('Lowest price per unit in ILS'),
+      max_price: z.number().min(0).optional().describe('Highest price per unit in ILS'),
+      sort: z.enum(['relevance', 'price_asc', 'price_desc']).optional().describe('Default: relevance'),
+      limit: z.number().int().min(1).max(CATALOG_MAX).optional().describe(`Max products to return (default 20, max ${CATALOG_MAX})`),
     },
     annotations: { ...READ_ONLY, openWorldHint: true },
-  }, async ({ query, limit = 10 }) => {
+  }, async ({ query, min_price, max_price, sort = 'relevance', limit = 20 }) => {
+    let found
     try {
-      return json({ products: await searchProducts(query, limit) })
+      found = await searchProducts(query, { limit: CATALOG_MAX, minPrice: min_price, maxPrice: max_price })
     } catch {
       return fail('The product catalog did not respond. Try again, or add the item without catalog details.')
     }
+    const byPrice = min_price !== undefined || max_price !== undefined
+    const matches = found
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        price: p.price > 0 ? p.price : null,
+        description: p.description,
+        permalink: p.permalink,
+        image_url: p.image_url,
+      }))
+      .filter(p => !byPrice || (p.price !== null && p.price >= (min_price ?? 0) && p.price <= (max_price ?? Infinity)))
+    if (sort !== 'relevance') {
+      const direction = sort === 'price_asc' ? 1 : -1
+      // Products without a price go last either way.
+      matches.sort((a, b) => a.price === null || b.price === null
+        ? Number(a.price === null) - Number(b.price === null)
+        : direction * (a.price - b.price))
+    }
+
+    const notes: string[] = []
+    if (found.length >= CATALOG_MAX) notes.push(`The website returns at most ${CATALOG_MAX} products per search, so some matches may be missing. Use more specific words.`)
+    if (!matches.length) notes.push(byPrice
+      ? 'No product matched the words in this price range. Widen the range or try other words.'
+      : 'No product matched. Try fewer or different words.')
+    return json({ matched: matches.length, returned: Math.min(matches.length, limit), notes, products: matches.slice(0, limit) })
   })
 
   server.registerTool('create_quote', {
@@ -59,6 +93,7 @@ export function registerQuoteTools(server: McpServer, supabase: SupabaseClient, 
       'Creates a DRAFT quote with its items and returns its number, totals and links. It is not sent to the customer. ' +
       'Attach it to an existing deal with opportunity_id (from search_opportunities or get_customer), or open a new deal with new_opportunity. ' +
       'Prefer an existing open deal when there is one. ' +
+      'All items are added up into one total. When the customer should choose between options, create a separate quote for each option on the same deal. ' +
       `Prices are per unit in ILS before VAT; ${VAT_RATE}% VAT is added to the total. ` +
       'Never guess a price, quantity or customer: ask the user. Show the user the customer, items, prices and shipping and get their approval before calling. ' +
       'Every call creates another quote, so do not repeat a call that succeeded.',
@@ -164,6 +199,7 @@ export function registerQuoteTools(server: McpServer, supabase: SupabaseClient, 
       opportunity_created: Boolean(new_opportunity),
       edit_url: `${baseUrl}/opportunities/${opportunityId}`,
       customer_preview_url: `${baseUrl}/quotes/${quote.id}/preview`,
+      pdf_url: pdfUrl(baseUrl, 'quote', quote.id),
       note: 'Draft only. Nothing was sent to the customer.',
     })
   })

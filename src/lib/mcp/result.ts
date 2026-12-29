@@ -10,3 +10,7 @@ export const fail = (message: string) => ({
   content: [{ type: 'text' as const, text: message }],
   isError: true,
 })
+
+/** Direct link to the document as a PDF file (src/app/api/documents/[quoteId]/[type]/route.ts). */
+export const pdfUrl = (baseUrl: string, type: 'quote' | 'order', quoteId: string) =>
+  `${baseUrl}/api/documents/${quoteId}/${type}`

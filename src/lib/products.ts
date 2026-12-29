@@ -18,11 +18,23 @@ export type CatalogProduct = {
 
 const stripHtml = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
-/** Searches the site catalog. Rejects with { status, body } when the site answers with an error. */
-export async function searchProducts(q: string, limit = 10): Promise<CatalogProduct[]> {
+/** The most products the site returns for one search. It has no paging. */
+export const CATALOG_MAX = 100
+
+/**
+ * Searches the site catalog the way the site's own catalog page does: name, categories, excerpt and description,
+ * singular and plural, with or without quote marks. A product without a price is in no price range.
+ * Rejects with { status, body } when the site answers with an error.
+ */
+export async function searchProducts(
+  q: string,
+  { limit = 10, minPrice, maxPrice }: { limit?: number; minPrice?: number; maxPrice?: number } = {}
+): Promise<CatalogProduct[]> {
   const url = new URL(PRODUCTS_URL)
   url.searchParams.append('search', q)
   url.searchParams.append('per_page', String(limit))
+  if (minPrice !== undefined) url.searchParams.append('min_price', String(minPrice))
+  if (maxPrice !== undefined) url.searchParams.append('max_price', String(maxPrice))
 
   const data = await new Promise<any>((resolve, reject) => {
     https.get(url, {
