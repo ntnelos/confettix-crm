@@ -25,6 +25,8 @@ export async function pageToPdf(url: string, ready: string): Promise<Uint8Array>
   })
   try {
     const page = await browser.newPage()
+    // The servers run on UTC; the documents show Israel time.
+    await page.emulateTimezone('Asia/Jerusalem')
     await page.goto(url, { waitUntil: 'load', timeout: 25_000 })
     await page.waitForSelector(ready, { timeout: 15_000 })
     await page.addStyleTag({ url: FONT_CSS })
