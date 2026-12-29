@@ -3,6 +3,7 @@
 import { useParams, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import SignaturePad from '@/components/SignaturePad'
+import DocumentToolbar, { PdfLink } from '@/components/DocumentToolbar'
 
 interface OrderData {
   order: any
@@ -149,25 +150,9 @@ export default function OrderCheckoutPage() {
     }
   }
 
-  const handleWhatsAppShare = () => {
-    const phone = window.prompt('הזן מספר וואטסאפ (לדוגמה: 0501234567):', contactPhone);
-    if (phone) {
-      let cleanPhone = phone.replace(/[^\d+]/g, '');
-      if (cleanPhone.startsWith('0')) {
-        cleanPhone = '972' + cleanPhone.substring(1);
-      }
-
-      const orgNameText = data?.org?.name ? ` - ${data.org.name}` : '';
-      const text = `הצעת מחיר${orgNameText}
-לינק להזמנה:
-${window.location.href}
-
-ניתן לחתום דיגיטלית על המסמך
-בברכה,
-קונפטיקס`;
-
-      window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
-    }
+  const whatsappMessage = (url: string) => {
+    const orgNameText = data?.org?.name ? ` - ${data.org.name}` : ''
+    return `הצעת מחיר${orgNameText}\nלינק להזמנה:\n${url}\n\nניתן לחתום דיגיטלית על המסמך\nבברכה,\nקונפטיקס`
   }
 
   if (loading) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', fontFamily: 'Heebo,sans-serif' }}>טוען נתוני הזמנה...</div>
@@ -195,10 +180,7 @@ ${window.location.href}
     <>
       {isReadOnly && (
         <div className="no-print" style={{ position: 'fixed', bottom: 30, left: 30, zIndex: 1000 }}>
-          <button onClick={() => window.print()} style={{ padding: '12px 24px', background: 'var(--pink)', color: 'white', border: 'none', borderRadius: 50, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(236, 72, 153, 0.3)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 20 }}>🖨️</span>
-            הדפס / שמור כ-PDF
-          </button>
+          <PdfLink quoteId={quoteId} type="order" style={{ padding: '12px 24px', background: 'var(--pink)', color: 'white', borderRadius: 50, fontWeight: 700, boxShadow: '0 4px 12px rgba(236, 72, 153, 0.3)', display: 'flex', alignItems: 'center', gap: 8 }} />
         </div>
       )}
       {/* ----------------- PRINT ONLY LAYOUT ----------------- */}
@@ -345,34 +327,7 @@ ${window.location.href}
 
       {!isReadOnly && (
         <>
-          <div className="send-toolbar no-print">
-            <span className="tb-label">פעולות:</span>
-            <button className="tb-btn green" onClick={handleWhatsAppShare}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
-                <path d="M12 0C5.373 0 0 5.373 0 12c0 2.096.54 4.064 1.482 5.775L0 24l6.388-1.463A11.945 11.945 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.818 9.818 0 0 1-5.044-1.39l-.36-.214-3.733.854.876-3.648-.235-.374A9.818 9.818 0 0 1 12 2.182c5.42 0 9.818 4.398 9.818 9.818 0 5.42-4.398 9.818-9.818 9.818z" />
-              </svg>
-              ווצאפ
-            </button>
-            <button className="tb-btn blue" onClick={() => {
-              navigator.clipboard.writeText(window.location.href)
-              alert('הקישור הועתק ללוח!')
-            }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-              </svg>
-              העתק קישור
-            </button>
-            <button className="tb-btn pink" onClick={() => window.print()}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="6 9 6 2 18 2 18 9" />
-                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                <rect x="6" y="14" width="12" height="8" />
-              </svg>
-              הדפס / PDF
-            </button>
-          </div>
+          <DocumentToolbar quoteId={quoteId} type="order" phone={contactPhone} message={whatsappMessage} />
           <div className="web-main-container" style={{ minHeight: '100vh', background: '#f1f5f9', padding: '40px 20px', fontFamily: 'Heebo, sans-serif', color: '#1e293b' }}>
             <main style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
@@ -682,6 +637,7 @@ ${window.location.href}
         .tb-btn:hover { opacity: .82; }
         .tb-btn.green { background: #25D366; color: #fff; }
         .tb-btn.blue  { background: #3B82F6; color: #fff; }
+        .inline-input { padding: 7px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.1); color: #fff; font-size: 13px; width: 140px; direction: ltr; }
         .tb-btn.ghost { background: rgba(255,255,255,.13); color: #fff; border: 1px solid rgba(255,255,255,.3); }
         .tb-btn.pink  { background: #e40187; color: #fff; }
 

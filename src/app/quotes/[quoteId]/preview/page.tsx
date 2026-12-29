@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
+import DocumentToolbar from '@/components/DocumentToolbar'
 
 interface Quote {
   id: string; name: string; quote_number: string; opportunity_id: string
@@ -39,8 +40,6 @@ export default function QuotePreviewPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState('')
 
-  const [waPhone, setWaPhone]               = useState('')
-  const [showWaInput, setShowWaInput]       = useState(false)
   const [emailTo, setEmailTo]               = useState('')
   const [showEmailInput, setShowEmailInput] = useState(false)
 
@@ -59,14 +58,7 @@ export default function QuotePreviewPage() {
       .catch(() => { setError('שגיאה בטעינת הנתונים'); setLoading(false) })
   }, [quoteId])
 
-  const handlePrint = () => window.print()
-
-  const handleWhatsApp = () => {
-    if (!waPhone) return
-    const phone = waPhone.replace(/\D/g, '').replace(/^0/, '972')
-    const msg = encodeURIComponent(`שלום,\n\nמצורפת הצעת המחיר שלנו:\n${window.location.href}\n\nבברכה,\nקונפטיקס`)
-    window.open(`https://wa.me/${phone}?text=${msg}`, '_blank')
-  }
+  const whatsappMessage = (url: string) => `שלום,\n\nמצורפת הצעת המחיר שלנו:\n${url}\n\nבברכה,\nקונפטיקס`
 
   const handleEmail = () => {
     if (!emailTo) return
@@ -226,27 +218,9 @@ export default function QuotePreviewPage() {
       `}</style>
 
       {/* Toolbar */}
-      <div className="send-toolbar">
-        <span className="tb-label">שלח הצעה:</span>
-
-        {!showWaInput ? (
-          <button className="tb-btn green" onClick={() => { setShowWaInput(true); setShowEmailInput(false) }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
-              <path d="M12 0C5.373 0 0 5.373 0 12c0 2.096.54 4.064 1.482 5.775L0 24l6.388-1.463A11.945 11.945 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.818 9.818 0 0 1-5.044-1.39l-.36-.214-3.733.854.876-3.648-.235-.374A9.818 9.818 0 0 1 12 2.182c5.42 0 9.818 4.398 9.818 9.818 0 5.42-4.398 9.818-9.818 9.818z"/>
-            </svg>
-            ווצאפ
-          </button>
-        ) : (
-          <>
-            <input className="inline-input" type="tel" placeholder="050-1234567" value={waPhone} onChange={e => setWaPhone(e.target.value)} />
-            <button className="tb-btn green" onClick={handleWhatsApp}>שלח</button>
-            <button className="tb-btn ghost" onClick={() => setShowWaInput(false)}>ביטול</button>
-          </>
-        )}
-
+      <DocumentToolbar quoteId={quoteId} type="quote" message={whatsappMessage}>
         {!showEmailInput ? (
-          <button className="tb-btn blue" onClick={() => { setShowEmailInput(true); setShowWaInput(false) }}>
+          <button className="tb-btn blue" onClick={() => setShowEmailInput(true)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2,4 12,13 22,4"/>
             </svg>
@@ -259,16 +233,7 @@ export default function QuotePreviewPage() {
             <button className="tb-btn ghost" onClick={() => setShowEmailInput(false)}>ביטול</button>
           </>
         )}
-
-        <button className="tb-btn pink" onClick={handlePrint}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <polyline points="6 9 6 2 18 2 18 9"/>
-            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
-            <rect x="6" y="14" width="12" height="8"/>
-          </svg>
-          הדפס / PDF
-        </button>
-      </div>
+      </DocumentToolbar>
 
       {/* Document */}
       <div className="quote-doc">
