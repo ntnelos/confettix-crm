@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { fail, json, READ_ONLY } from '@/lib/mcp/result'
+import { failureReason, waitForDelivery, type Delivery } from '@/lib/whatsappStatus'
 
 /**
  * WhatsApp over MCP: a ready-made wa.me link, and sending from the business number through Meta's Cloud API.
@@ -137,7 +138,7 @@ export function registerWhatsappTools(server: McpServer, supabase: SupabaseClien
     description:
       'Sends a quote or order link to the customer by WhatsApp from the business number 052-8350600. This really sends a message and cannot be undone. ' +
       'Always call prepare_whatsapp first, show the user the recipient name, number and direct_send.wording, and send only after they approve that message. ' +
-      'If it was not sent, give the user whatsapp_link instead. Never repeat a call by yourself.',
+      'delivery in the result says whether it reached the phone. If it was not sent, give the user whatsapp_link instead. Never repeat a call by yourself.',
     inputSchema: {
       ...input,
       to: z.string().describe('recipient.to from prepare_whatsapp, as approved by the user. Other numbers are refused'),
@@ -157,12 +158,14 @@ export function registerWhatsappTools(server: McpServer, supabase: SupabaseClien
     if (!p.windowOpen && message) return notSent('Custom wording can be sent only within 24 hours of the customer\'s last message. Use the link, or send without message.')
 
     if (!resend) {
-      const { data: earlier, error } = await supabase.from('contact_inquiries').select('created_at')
+      const { data: earlier, error } = await supabase.from('contact_inquiries').select('created_at, delivery:raw_payload->delivery')
         .eq('contact_id', p.contact.id)
         .eq('raw_payload->crmDocument->>quote_id', p.quote.id).eq('raw_payload->crmDocument->>kind', document)
-        .gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).limit(1)
+        .gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).order('created_at', { ascending: false }).limit(20)
       if (error) return fail(error.message)
-      if (earlier.length) return notSent(`This was already sent at ${earlier[0].created_at}. Ask the user whether to send it again.`)
+      // A message that failed never reached the customer, so it may be sent again.
+      const reached = earlier.find(m => (m.delivery as Delivery | null)?.status !== 'failed')
+      if (reached) return notSent(`This was already sent at ${reached.created_at}. Ask the user whether to send it again.`)
     }
 
     const content = p.windowOpen
@@ -221,12 +224,51 @@ export function registerWhatsappTools(server: McpServer, supabase: SupabaseClien
     })
     if (logError) console.error('[send_whatsapp] log failed', logError.message)
 
+    const delivery = logError ? undefined : await waitForDelivery(supabase, id)
+    if (delivery?.status === 'failed') return notSent(`WhatsApp accepted the message but did not deliver it. ${failureReason(delivery.error)}`)
+    const delivered = delivery?.status === 'delivered' || delivery?.status === 'read'
+
     return json({
       sent: true,
+      delivery: delivered ? 'delivered' : 'not confirmed yet',
       recipient: { name: p.contact.name, to: p.to },
       message: sentText,
-      note: 'WhatsApp accepted the message. Delivery is not confirmed here; it can be seen in the chat on the phone.' +
+      note: (delivered ? 'Delivered to the customer\'s phone.'
+        : 'WhatsApp accepted the message, but has not confirmed delivery. Tell the user so, and check later with whatsapp_status. The customer\'s phone may be off.') +
         (logError ? ' It was sent but not recorded in the CRM, so do not send it again.' : ''),
+    })
+  })
+
+  server.registerTool('whatsapp_status', {
+    title: 'WhatsApp delivery status (סטטוס מסירה)',
+    description:
+      'Whether WhatsApp messages sent with send_whatsapp reached the customer: sent (accepted, not delivered yet), delivered, read, or failed with the reason. ' +
+      'unknown means no report was received. Messages sent through whatsapp_link or from the phone are not included.',
+    inputSchema: {
+      quote_id: z.string().uuid().optional().describe('Only messages with this quote or order. Without it, returns the latest messages'),
+      limit: z.number().int().min(1).max(30).optional().describe('Default 10'),
+    },
+    annotations: READ_ONLY,
+  }, async ({ quote_id, limit = 10 }) => {
+    let q = supabase.from('contact_inquiries')
+      .select('created_at, document:raw_payload->crmDocument, delivery:raw_payload->delivery, to:raw_payload->messageData->>to, contact:contacts(name)')
+      .not('raw_payload->crmDocument', 'is', null)
+    if (quote_id) q = q.eq('raw_payload->crmDocument->>quote_id', quote_id)
+    const { data, error } = await q.order('created_at', { ascending: false }).limit(limit)
+    if (error) return fail(error.message)
+    return json({
+      returned: data.length,
+      messages: data.map(m => {
+        const delivery = m.delivery as Delivery | null
+        return {
+          sent_at: m.created_at,
+          recipient: { name: (m.contact as unknown as { name: string | null } | null)?.name ?? null, to: m.to },
+          document: m.document,
+          status: delivery?.status ?? 'unknown',
+          status_at: delivery?.at ?? null,
+          ...(delivery?.status === 'failed' ? { reason: failureReason(delivery.error) } : {}),
+        }
+      }),
     })
   })
 }

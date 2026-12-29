@@ -27,7 +27,7 @@ async function handle(request: Request, ctx: { params: Promise<{ key: string }> 
 
   // Stateless: a fresh server per request, which suits serverless functions.
   const server = new McpServer(
-    { name: 'confettix-crm', version: '1.3.0' },
+    { name: 'confettix-crm', version: '1.4.0' },
     {
       instructions:
         'Access to the Confettix CRM (corporate gifts business, data mostly in Hebrew). Everything is read-only except create_quote, create_order and send_whatsapp. ' +
@@ -38,7 +38,7 @@ async function handle(request: Request, ctx: { params: Promise<{ key: string }> 
         'When the customer accepts a quote: search_quotes to find it, confirm with the user, then create_order. ' +
         'Quotes and orders have a pdf_url: give it to the user as a link when they ask for the PDF. ' +
         'To pass a quote or order to the customer by WhatsApp: prepare_whatsapp, show the user the recipient and wording, and give the link; ' +
-        'call send_whatsapp only after the user approved sending that message. Nothing else reaches the customer. ' +
+        'call send_whatsapp only after the user approved sending that message, and whatsapp_status to check that it arrived. Nothing else reaches the customer. ' +
         'Amounts are in ILS (₪).',
     }
   )

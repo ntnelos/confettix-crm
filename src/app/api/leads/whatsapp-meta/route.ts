@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { processIncomingLead } from '@/lib/processIncomingLead'
+import { saveMessageStatuses } from '@/lib/whatsappStatus'
 
 const getServiceClient = () =>
   createClient(
@@ -88,6 +89,11 @@ export async function POST(request: NextRequest) {
       for (const change of entry.changes || []) {
         const field = change.field
         const value = change.value || {}
+
+        // Delivery reports for messages the CRM sent
+        if (field === 'messages' && Array.isArray(value.statuses)) {
+          results.push({ action: 'statuses', saved: await saveMessageStatuses(supabase, value.statuses) })
+        }
 
         // 1. Incoming customer messages (`field === 'messages'`)
         if (field === 'messages' && Array.isArray(value.messages)) {
